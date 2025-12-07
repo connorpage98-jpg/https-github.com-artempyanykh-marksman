@@ -125,6 +125,7 @@ module TextSync =
 /// without lenses manageable.
 type Config = {
     caTocEnable: option<bool>
+    caTocInclude: option<int[]>
     caCreateMissingFileEnable: option<bool>
     coreMarkdownFileExtensions: option<array<string>>
     coreMarkdownGlfmHeadingIdsEnable: option<bool>
@@ -138,6 +139,7 @@ type Config = {
 
     static member Default = {
         caTocEnable = Some true
+        caTocInclude = Some [| 1; 2; 3; 4; 5; 6 |]
         caCreateMissingFileEnable = Some true
         coreMarkdownFileExtensions = Some [| "md"; "markdown" |]
         coreMarkdownGlfmHeadingIdsEnable = Some true
@@ -151,6 +153,7 @@ type Config = {
 
     static member Empty = {
         caTocEnable = None
+        caTocInclude = None
         caCreateMissingFileEnable = None
         coreMarkdownFileExtensions = None
         coreMarkdownGlfmHeadingIdsEnable = None
@@ -165,6 +168,11 @@ type Config = {
     member this.CaTocEnable() =
         this.caTocEnable
         |> Option.orElse Config.Default.caTocEnable
+        |> Option.get
+
+    member this.CaTocInclude() =
+        this.caTocInclude
+        |> Option.orElse Config.Default.caTocInclude
         |> Option.get
 
     member this.CaCreateMissingFileEnable() =
@@ -220,6 +228,21 @@ let private configOfTable (table: TomlTable) : LookupResult<Config> =
     monad {
         let! caTocEnable = getFromTableOpt<bool> table [] [ "code_action"; "toc"; "enable" ]
 
+        let caTocIncludePath = [ "code_action"; "toc"; "include" ]
+        let! caTocIncludeRaw = getFromTableOpt<int64[]> table [] caTocIncludePath
+
+        let! caTocInclude =
+            match caTocIncludeRaw with
+            | None -> Ok None
+            | Some arr ->
+                let values = arr |> Array.map int
+
+                if values |> Array.exists (fun v -> v < 0) then
+                    Error(WrongValue(caTocIncludePath, arr, "expected non-negative integers"))
+                else
+                    Ok(Some values)
+
+
         let! caCreateMissingFileEnable =
             getFromTableOpt<bool> table [] [ "code_action"; "create_missing_file"; "enable" ]
 
@@ -262,6 +285,7 @@ let private configOfTable (table: TomlTable) : LookupResult<Config> =
 
         {
             caTocEnable = caTocEnable
+            caTocInclude = caTocInclude
             caCreateMissingFileEnable = caCreateMissingFileEnable
             coreMarkdownFileExtensions = coreMarkdownFileExtensions
             coreMarkdownGlfmHeadingIdsEnable = coreMarkdownGlfmHeadingIdsEnable
@@ -279,6 +303,7 @@ module Config =
 
     let merge hi low = {
         caTocEnable = hi.caTocEnable |> Option.orElse low.caTocEnable
+        caTocInclude = hi.caTocInclude |> Option.orElse low.caTocInclude
         caCreateMissingFileEnable =
             hi.caCreateMissingFileEnable
             |> Option.orElse low.caCreateMissingFileEnable
